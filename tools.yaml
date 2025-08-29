@@ -1,0 +1,127 @@
+sources:
+  sakila:
+    kind: sqlite
+    database: data/sakila.db
+
+tools:
+  get_films_names:
+    kind: sqlite-sql
+    source: sakila
+    description: |
+      Retrieves a list of all films with basic details.
+    parameters: []
+    statement: |
+      SELECT film_id, title, release_year, length, rating 
+      FROM film;
+
+  get_actors:
+    kind: sqlite-sql
+    source: sakila
+    description: |
+      Retrieves a list of all actors.
+    parameters: []
+    statement: |
+      SELECT actor_id, first_name, last_name 
+      FROM actor;
+
+  get_actors_by_name:
+    kind: sqlite-sql
+    source: sakila
+    description: |
+      Retrieves a list of actors filtered by first name and/or last name.
+    parameters:
+      - name: first_name
+        type: string
+        description: Optional first name to filter actors.
+      - name: last_name
+        type: string
+        description: Optional last name to filter actors.
+    statement: |
+      SELECT actor_id, first_name, last_name 
+      FROM actor 
+      WHERE ($1 IS NULL OR first_name = $1)
+      AND ($2 IS NULL OR last_name = $2);
+
+  check_film_availability:
+    kind: sqlite-sql
+    source: sakila
+    description: |
+      Checks if a specific film is available for rent at a given store.
+    parameters:
+      - name: film_title
+        type: string
+        description: The title of the film.
+      - name: store_id
+        type: integer
+        description: The ID of the store.
+    statement: |
+      SELECT CASE WHEN COUNT(*) > 0 THEN 'Yes' ELSE 'No' END AS available 
+      FROM inventory i 
+      WHERE i.film_id = (SELECT film_id FROM film WHERE title = $1) 
+      AND i.store_id = $2 
+      AND i.inventory_id NOT IN (SELECT inventory_id FROM rental WHERE return_date IS NULL);
+
+  get_film_due_date:
+    kind: sqlite-sql
+    source: sakila
+    description: |
+      Calculates the due date for the most recent rental of a specific film.
+    parameters:
+      - name: film_title
+        type: string
+        description: The title of the film.
+    statement: |
+      SELECT DATE(r.rental_date, '+' || f.rental_duration || ' DAY') AS due_date 
+      FROM rental r 
+      JOIN inventory i ON r.inventory_id = i.inventory_id 
+      JOIN film f ON i.film_id = f.film_id 
+      WHERE f.title = $1 
+      ORDER BY r.rental_date DESC 
+      LIMIT 1;
+
+  get_average_running_time_by_category:
+    kind: sqlite-sql
+    source: sakila
+    description: |
+      Returns the average running time of films grouped by category.
+    parameters: []
+    statement: |
+      SELECT c.name AS category, AVG(f.length) AS average_length 
+      FROM category c 
+      JOIN film_category fc ON c.category_id = fc.category_id 
+      JOIN film f ON fc.film_id = f.film_id 
+      GROUP BY c.name;
+
+  list_sql_tables:
+    kind: sqlite-sql
+    source: sakila
+    description: |
+      Lists all tables in the database.
+    parameters: []
+    statement: |
+      SELECT name 
+      FROM sqlite_master 
+      WHERE type = 'table';
+
+  get_sql_table_schema:
+    kind: sqlite-sql
+    source: sakila
+    description: |
+      Retrieves the schema (column names and types) for a specific table.
+    parameters:
+      - name: table_name
+        type: string
+        description: The name of the table to get the schema for.
+    statement: |
+      SELECT * FROM pragma_table_info($1);
+
+  execute_custom_sql_query:
+    kind: sqlite-sql
+    source: sakila
+    description: |
+      Executes a custom SELECT SQL query on the database. Useful for debugging or explaining why a query returns an empty set. Only SELECT statements are allowed.
+    parameters:
+      - name: sql_query
+        type: string
+        description: The SELECT SQL query to execute.
+    statement: $1;
